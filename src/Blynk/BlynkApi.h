@@ -129,7 +129,7 @@ public:
      * @param len  Length of data
      */
     void virtualWriteBinary(int pin, const void* buff, size_t len) {
-        char mem[8];
+        char mem[16];
         BlynkParam cmd(mem, 0, sizeof(mem));
         cmd.add("vw");
         cmd.add(pin);
@@ -269,6 +269,17 @@ public:
     }
 
     /**
+     * Requests the value of device Metadata field.
+     * The value is delivered to BLYNK_WRITE(InternalPinMETA)
+     *
+     * @param field    Metadata field name
+     */
+    template <typename T>
+    void syncMetadata(const T& field) {
+        static_cast<Proto*>(this)->sendInternal("meta", "get", field);
+    }
+
+    /**
      * Logs a device event
      *
      * @param event_name    Event name
@@ -342,7 +353,7 @@ public:
 #if !defined(BLYNK_NO_YIELD)
             yield();
 #endif
-            if (((uint16_t)micros() - start) >= 1000) {
+            if ((uint16_t)((uint16_t)micros() - start) >= 1000) {
                 ms--;
                 start += 1000;
             }

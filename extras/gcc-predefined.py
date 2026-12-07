@@ -1,9 +1,8 @@
-#!/usr/bin/env python
-
-import os
-import sys
+#!/usr/bin/env python3
 
 import fileinput
+import os
+
 
 def cmdfilter(cmd):
    for el in cmd:

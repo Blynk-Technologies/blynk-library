@@ -1,4 +1,4 @@
-.PHONY: docs format-examples cloc build-examples build-boards build-tools update-ver spaces clean check
+.PHONY: docs format-examples cloc build-tools update-ver spaces clean check
 
 export ARDUINO_IDE_PATH=/data2/arduino-1.8.5
 export ENERGIA_IDE_PATH=/data2/energia-1.6.10E18
@@ -12,12 +12,6 @@ format-examples:
 
 cloc:
 	cloc ./
-
-build-examples:
-	python extras/build-examples.py
-
-build-boards:
-	python extras/build-boards.py
 
 build-tools:
 	cd ./extras/ide-tools/; ./build.sh BlynkUpdater

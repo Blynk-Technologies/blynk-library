@@ -179,7 +179,7 @@ struct BlynkReq
 
 typedef void (*WidgetWriteHandler)(BlynkReq BLYNK_UNUSED &request, const BlynkParam BLYNK_UNUSED &param);
 
-WidgetWriteHandler GetWriteHandler(uint8_t pin);
+WidgetWriteHandler GetWriteHandler(uint16_t pin);
 
 // Declare placeholders
 BLYNK_WRITE();

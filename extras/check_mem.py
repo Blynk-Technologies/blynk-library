@@ -61,30 +61,30 @@ def _calculate_size(output, pattern):
 
     return size
 
+def _gha_escape(s, prop=False):
+    # Escaping rules of GitHub Actions workflow commands
+    s = s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    if prop:
+        s = s.replace(":", "%3A").replace(",", "%2C")
+    return s
+
+
 def _warn_if_high(label, used, total):
     if total <= 0 or used < 0:
         return
 
     ratio = float(used) / float(total)
     if ratio >= WARNING_THRESHOLD:
-        msg = "{} usage is {:.1f}% ({} / {} bytes), which exceeds {:.0f}%\n".format(
-            label,
-            ratio * 100.0,
-            used,
-            total,
-            WARNING_THRESHOLD * 100.0,
-        )
+        msg = f"{label} usage is {ratio * 100.0:.1f}% ({used} / {total} bytes), which exceeds {WARNING_THRESHOLD * 100.0:.0f}%\n"
         if src := os.getenv("PLATFORMIO_CI_SRC"):
-            print(f'::warning f"title=Size Warning:{src}::{msg}')
+            # GitHub Actions annotation: ::warning title=<title>::<message>
+            title = _gha_escape(f"Size Warning {src}", prop=True)
+            print(f"::warning title={title}::{_gha_escape(msg.strip())}")
         else:
             print("WARNING:", msg)
 
     else:
-        print(
-            "{} usage is OK: {:.1f}% ({} / {} bytes)".format(
-                label, ratio * 100.0, used, total
-            )
-        )
+        print(f"{label} usage is OK: {ratio * 100.0:.1f}% ({used} / {total} bytes)")
 
 
 def check_memory_threshold(source, target, env):

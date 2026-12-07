@@ -206,7 +206,7 @@ static const WidgetWriteHandler BlynkWriteHandlerVector[] BLYNK_PROGMEM = {
 #endif
 };
 
-WidgetWriteHandler GetWriteHandler(uint8_t pin)
+WidgetWriteHandler GetWriteHandler(uint16_t pin)
 {
     if (pin >= BLYNK_COUNT_OF(BlynkWriteHandlerVector))
         return NULL;

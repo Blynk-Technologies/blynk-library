@@ -15,8 +15,8 @@
 class BlynkWidgetBase
 {
 public:
-    BlynkWidgetBase(uint8_t vPin) : mPin(vPin) {}
-    void setVPin(uint8_t vPin) { mPin = vPin; }
+    BlynkWidgetBase(uint16_t vPin) : mPin(vPin) {}
+    void setVPin(uint16_t vPin) { mPin = vPin; }
 
     void onWrite(BlynkReq BLYNK_UNUSED &request, const BlynkParam BLYNK_UNUSED &param) {
         BLYNK_LOG1(BLYNK_F("BlynkWidgetBase::onWrite should not be called"));
@@ -43,13 +43,13 @@ public:
     }
 
 protected:
-    uint8_t mPin;
+    uint16_t mPin;
 };
 
 class BlynkAttachWidgetHelper {
 public:
     template<typename T>
-    explicit BlynkAttachWidgetHelper(T& widget, uint8_t vPin) {
+    explicit BlynkAttachWidgetHelper(T& widget, uint16_t vPin) {
         widget.setVPin(vPin);
     }
 };

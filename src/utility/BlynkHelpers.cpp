@@ -69,11 +69,18 @@ char* dtostrf_internal(double number, signed char BLYNK_UNUSED width, unsigned c
 
 long long atoll_internal(const char *instr)
 {
-    long long retval = 0;
-    for (; *instr; instr++) {
+    while (*instr == ' ' || (*instr >= '\t' && *instr <= '\r')) {
+        instr++;
+    }
+    const bool neg = (*instr == '-');
+    if (*instr == '-' || *instr == '+') {
+        instr++;
+    }
+    unsigned long long retval = 0;
+    for (; *instr >= '0' && *instr <= '9'; instr++) {
         retval = 10*retval + (*instr - '0');
     }
-    return retval;
+    return neg ? (long long)(0ULL - retval) : (long long)retval;
 }
 
 #endif
@@ -91,7 +98,7 @@ char* lltoa_internal(long long val, char* buf, unsigned buf_len, int base)
         return &buf[i];
     }
 
-    unsigned long long absval = sign ? -val : val;
+    unsigned long long absval = sign ? (0ULL - (unsigned long long)val) : (unsigned long long)val;
 
     for (; absval && i ; --i, absval /= base) {
         buf[i] = "0123456789abcdef"[absval % base];

@@ -82,24 +82,7 @@ public:
     }
 
     void printBanner() {
-#if defined(BLYNK_NO_FANCY_LOGO)
-        BLYNK_LOG1(BLYNK_F("Blynk v" BLYNK_VERSION " on " BLYNK_INFO_DEVICE
-            BLYNK_NEWLINE
-            " #StandWithUkraine    https://bit.ly/swua" BLYNK_NEWLINE
-            BLYNK_NEWLINE
-        ));
-#else
-        BLYNK_LOG1(BLYNK_F(BLYNK_NEWLINE
-            "    ___  __          __" BLYNK_NEWLINE
-            "   / _ )/ /_ _____  / /__" BLYNK_NEWLINE
-            "  / _  / / // / _ \\/  '_/" BLYNK_NEWLINE
-            " /____/_/\\_, /_//_/_/\\_\\" BLYNK_NEWLINE
-            "        /___/ v" BLYNK_VERSION " on " BLYNK_INFO_DEVICE BLYNK_NEWLINE
-            BLYNK_NEWLINE
-            " #StandWithUkraine    https://bit.ly/swua" BLYNK_NEWLINE
-            BLYNK_NEWLINE
-        ));
-#endif
+        BLYNK_PRINT_BANNER();
     }
 
     uint16_t getNextMsgId();
@@ -338,7 +321,11 @@ bool BlynkProtocol<Transp>::processInput(void)
     } break;
     case BLYNK_CMD_REDIRECT: {
         if (!redir_serv) {
-             redir_serv = (char*)malloc(64);
+            redir_serv = (char*)malloc(64);
+            if (!redir_serv) {
+                BLYNK_LOG1(BLYNK_F("Redirect failed: out of memory"));
+                return false;
+            }
         }
         BlynkParam param(inputBuffer, hdr.length);
         uint16_t redir_port = BLYNK_DEFAULT_PORT;
@@ -371,13 +358,14 @@ bool BlynkProtocol<Transp>::processInput(void)
         if (it >= param.end())
             return true;
 
-        uint32_t cmd32;
-        memcpy(&cmd32, it.asStr(), sizeof(cmd32));
+        // Don't read past a command name shorter than 3 chars
+        uint32_t cmd32 = 0;
+        memcpy(&cmd32, it.asStr(), BlynkMin(strlen(it.asStr()) + 1, sizeof(cmd32)));
 
         ++it;
-        char* start = (char*)(it).asStr();
-        unsigned length = hdr.length - (start - (char*)inputBuffer);
-        BlynkParam param2(start, length);
+        // Arguments may be missing in a malformed message
+        const size_t offset = (it < param.end()) ? size_t(it.asStr() - (const char*)inputBuffer) : hdr.length;
+        BlynkParam param2((const char*)inputBuffer + offset, hdr.length - offset);
 
         msgIdOutOverride = hdr.msg_id;
         switch (cmd32) {

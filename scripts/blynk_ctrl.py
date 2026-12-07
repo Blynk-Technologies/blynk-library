@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 '''
 examples:
 
@@ -26,8 +26,6 @@ examples:
  Author:   Volodymyr Shymanskyy
  License:  The MIT license
 '''
-from __future__ import print_function
-
 import socket, struct
 import sys, time
 import argparse
@@ -120,11 +118,11 @@ class MsgStatus:
 
 def compose(msg_type, *args):
     # Convert params to string and join using \0
-    data = "\0".join(map(str, args))
+    data = "\0".join(map(str, args)).encode('utf-8')
     msg_id = genMsgId()
     msg_len = len(data)
     log.debug(" < %2d,%2d,%2d : %s", msg_type, msg_id, msg_len, "=".join(map(str, args)))
-    return hdr.pack(msg_type, msg_id, msg_len) + data.encode('utf-8')
+    return hdr.pack(msg_type, msg_id, msg_len) + data
 
 static_msg_id = 0
 def genMsgId():
@@ -136,13 +134,13 @@ def receive(sock, length):
     d = []
     l = 0
     while l < length:
-        r = ''
+        r = b''
         try:
             r = sock.recv(length-l)
         except socket.timeout:
             continue
         if not r:
-            return ''
+            return b''
         d.append(r)
         l += len(r)
     return b''.join(d)
@@ -208,7 +206,7 @@ for op in args.ops:
     elif cmd == 'delay':
         time.sleep(op[0])
     else:
-        log.warning("Wrong command: {}".format(cmd))
+        log.warning(f"Wrong command: {cmd}")
 
     if args.delayAll:
         time.sleep(args.delayAll)

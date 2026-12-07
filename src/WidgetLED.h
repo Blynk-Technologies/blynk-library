@@ -16,7 +16,7 @@ class WidgetLED
     : public BlynkWidgetBase
 {
 public:
-    WidgetLED(uint8_t vPin)
+    WidgetLED(uint16_t vPin)
         : BlynkWidgetBase(vPin)
         , mValue(0)
     {}

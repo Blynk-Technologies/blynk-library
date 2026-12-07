@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 '''
  This is a pseudo-server that sends predefined pattern to any connected client.
  It is used to test transport behaviour and throughput.
@@ -37,7 +37,7 @@ DUMP = 0
 
 for o, v in opts:
     if o in ("-h", "--help"):
-        usage()
+        print(__doc__)
         sys.exit()
     elif o in ("-b", "--bind"):
         HOST = v
@@ -70,20 +70,21 @@ class MsgType:
     LOGIN  = 2
     PING   = 6
     HW     = 20
+    HW_LOGIN = 29
 
 class MsgStatus:
     OK     = 200
 
 def hw(*args):
     # Convert params to string and join using \0
-    data = "\0".join(map(str, args))
+    data = "\0".join(map(str, args)).encode()
     dump("< " + " ".join(map(str, args)))
     # Prepend HW command header
     return hdr.pack(MsgType.HW, 1, len(data)) + data
 
 start_time = time.time()
 def log(msg):
-    print "[{:7.3f}] {:}".format(float(time.time() - start_time), msg)
+    print(f"[{time.time() - start_time:7.3f}] {msg}")
 
 def draw(c):
     if not DUMP:
@@ -95,28 +96,28 @@ def dump(msg):
         log(msg)
 
 def receive(sock, length):
-	d = []
-	l = 0
-	while l < length:
-		r = sock.recv(length-l)
-		if not r:
-			return ''
-		d.append(r)
-		l += len(r)
-	return ''.join(d)
+    d = []
+    l = 0
+    while l < length:
+        r = sock.recv(length-l)
+        if not r:
+            return b''
+        d.append(r)
+        l += len(r)
+    return b''.join(d)
 
 
 def clientthread(conn, addr):
-    log('Connection from {0}:{1}'.format(addr[0], str(addr[1])))
+    log(f'Connection from {addr[0]}:{addr[1]}')
     if NODELAY != 0:
         conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     if SNDBUF != 0:
         sndbuf = conn.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF)
-        log('Default SNDBUF %s changed to %s' % (sndbuf, SNDBUF))
+        log(f'Default SNDBUF {sndbuf} changed to {SNDBUF}')
         conn.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SNDBUF)
     if RCVBUF != 0:
         rcvbuf = conn.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
-        log('Default RCVBUF %s changed to %s' % (rcvbuf, RCVBUF))
+        log(f'Default RCVBUF {rcvbuf} changed to {RCVBUF}')
         conn.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, RCVBUF)
 
     b = 0
@@ -141,12 +142,12 @@ def clientthread(conn, addr):
             if not data:
                 break
             msg_type, msg_id, msg_len = hdr.unpack(data)
-            #dump("Got {0}, {1}, {2}".format(msg_type, msg_id, msg_len))
+            #dump(f"Got {msg_type}, {msg_id}, {msg_len}")
             if msg_type == MsgType.RSP:
                 pass
-            elif msg_type == MsgType.LOGIN:
+            elif msg_type in (MsgType.LOGIN, MsgType.HW_LOGIN):
                 auth = receive(conn, msg_len)
-                log("Auth {0}".format(auth))
+                log(f"Auth {auth.decode('utf-8', 'replace')}")
                 # Send auth OK and pin modes
                 conn.sendall(hdr.pack(MsgType.RSP, msg_id, MsgStatus.OK))
                 conn.sendall(hw("pm", HW_PIN, "in"))
@@ -156,7 +157,7 @@ def clientthread(conn, addr):
                 # Send Pong
                 conn.sendall(hdr.pack(MsgType.RSP, msg_id, MsgStatus.OK))
             elif msg_type == MsgType.HW:
-                data = receive(conn, msg_len)
+                data = receive(conn, msg_len).decode('utf-8', 'replace')
                 # Print HW messages (just for fun :)
                 draw('v')
                 dump("> " + " ".join(data.split("\0")))
@@ -164,8 +165,9 @@ def clientthread(conn, addr):
                 if msgs_out >= MSG_QTY:
                     msgs_delta += 1
             else:
-                log("Unknown msg type")
-                break
+                # Skip other messages (e.g. device info)
+                receive(conn, msg_len)
+                dump(f"Skipped msg type {msg_type}")
         if ws:
             if authenticated and msgs_out < MSG_QTY:
                 conn.sendall(hw("ar", HW_PIN))
@@ -180,9 +182,9 @@ def clientthread(conn, addr):
         time.sleep(SLEEP)
 
     draw("\n")
-    log("Time %3.4f" % (time.time() - proc_start))
-    log("Sent {0} messages".format(msgs_out))
-    log("Recv {0} messages (delta: {1}, skip: {2})".format(msgs_in, msgs_delta, msgs_skip))
+    log(f"Time {time.time() - proc_start:3.4f}")
+    log(f"Sent {msgs_out} messages")
+    log(f"Recv {msgs_in} messages (delta: {msgs_delta}, skip: {msgs_skip})")
     conn.close()
 
 # Main code
@@ -193,11 +195,11 @@ try:
     serv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     serv.bind((HOST, PORT))
 except socket.error as msg:
-    log('Bind failed. Error Code: {0}, Msg: {1}'.format(str(msg[0]), msg[1]))
+    log(f'Bind failed. Error Code: {msg.errno}, Msg: {msg.strerror}')
     sys.exit()
 
 serv.listen(10)
-log('Listening on port %d' % PORT)
+log(f'Listening on port {PORT}')
 
 # Wait for clients
 #while True:

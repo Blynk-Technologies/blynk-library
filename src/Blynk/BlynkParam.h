@@ -40,14 +40,15 @@ public:
 
         operator const char* () const   { return asStr(); }
         operator int () const           { return asInt(); }
-        const char* asStr() const       { return ptr; }
-        const char* asString() const    { return ptr; }
+        // An invalid iterator (e.g. a missing param[N], or a key without a value) reads as ""
+        const char* asStr() const       { return isValid() ? ptr : ""; }
+        const char* asString() const    { return asStr(); }
         int         asInt() const       { if(!isValid()) return 0; return atoi(ptr); }
         long        asLong() const      { if(!isValid()) return 0; return atol(ptr); }
 #if !defined(BLYNK_NO_LONGLONG) && defined(BLYNK_USE_INTERNAL_ATOLL)
-        long long   asLongLong() const  { return atoll_internal(ptr); }
+        long long   asLongLong() const  { if(!isValid()) return 0; return atoll_internal(ptr); }
 #elif !defined(BLYNK_NO_LONGLONG)
-        long long   asLongLong() const  { return atoll(ptr); }
+        long long   asLongLong() const  { if(!isValid()) return 0; return atoll(ptr); }
 #endif
 #if !defined(BLYNK_NO_FLOAT)
         double      asDouble() const    { if(!isValid()) return 0; return atof(ptr); }
@@ -81,20 +82,20 @@ public:
         : buff((char*)addr), len(length), buff_size(buffsize)
     {}
 
-    const char* asStr() const       { return buff; }
-    const char* asString() const    { return buff; }
-    int         asInt() const       { return atoi(buff); }
-    long        asLong() const      { return atol(buff); }
+    const char* asStr() const       { return len ? buff : ""; }
+    const char* asString() const    { return asStr(); }
+    int         asInt() const       { if(!len) return 0; return atoi(buff); }
+    long        asLong() const      { if(!len) return 0; return atol(buff); }
 #if !defined(BLYNK_NO_LONGLONG) && defined(BLYNK_USE_INTERNAL_ATOLL)
-    long long   asLongLong() const  { return atoll_internal(buff); }
+    long long   asLongLong() const  { if(!len) return 0; return atoll_internal(buff); }
 #elif !defined(BLYNK_NO_LONGLONG)
-    long long   asLongLong() const  { return atoll(buff); }
+    long long   asLongLong() const  { if(!len) return 0; return atoll(buff); }
 #endif
 #if !defined(BLYNK_NO_FLOAT)
-    double      asDouble() const    { return atof(buff); }
-    float       asFloat() const     { return atof(buff); }
+    double      asDouble() const    { if(!len) return 0; return atof(buff); }
+    float       asFloat() const     { if(!len) return 0; return atof(buff); }
 #endif
-    bool isEmpty() const            { return *buff == '\0'; }
+    bool isEmpty() const            { return !len || *buff == '\0'; }
 
     iterator begin() const { return iterator(buff, buff+len); }
     iterator end() const   { return iterator(buff+len, buff+len); }
@@ -149,6 +150,16 @@ public:
     void add_raw(const void* b, size_t l);
 
 protected:
+    size_t avail() const { return (len < buff_size) ? (buff_size - len) : 0; }
+
+    // Commit the result of snprintf(buff+len, avail(), ...)
+    // Values that do not fit (including the '\0') are dropped
+    void commit_printed(int n) {
+        if (n >= 0 && size_t(n) < avail()) {
+            len += n + 1;
+        }
+    }
+
     char*    buff;
     size_t   len;
     size_t   buff_size;
@@ -161,10 +172,18 @@ class BlynkParamAllocated
 public:
     BlynkParamAllocated(size_t size)
         : BlynkParam(malloc(size), 0, size)
-    {}
+    {
+        if (!buff) {
+            buff_size = 0;
+        }
+    }
     ~BlynkParamAllocated() {
         free(buff);
     }
+
+    // Owns the buffer: a copy would free it twice
+    BlynkParamAllocated(const BlynkParamAllocated&) = delete;
+    BlynkParamAllocated& operator=(const BlynkParamAllocated&) = delete;
 };
 
 inline
@@ -202,11 +221,11 @@ void BlynkParam::remove_key(const char* key)
         const iterator e = end();
         for (iterator it = begin(); it < e; ++it) {
             if (!strcmp(it.asStr(), key)) {
-                const char* key = it.asStr();
+                const char* start = it.asStr();
                 ++it; ++it;
-                const char* next = it.asStr();
-                memmove((void*)key, next, (buff+len)-next);
-                len -= (next-key);
+                const char* next = (it < e) ? it.asStr() : (buff + len);
+                memmove((void*)start, next, (buff+len)-next);
+                len -= (next-start);
                 found = true;
                 break;
             }
@@ -219,7 +238,8 @@ void BlynkParam::remove_key(const char* key)
 inline
 void BlynkParam::add_raw(const void* b, size_t l)
 {
-    if (len + l > buff_size)
+    // (len + l could wrap; and buff may be NULL if allocation failed)
+    if (!l || l > avail())
         return;
     memcpy(buff+len, b, l);
     len += l;
@@ -229,7 +249,7 @@ inline
 void BlynkParam::add(const char* str)
 {
     if (str == NULL) {
-        buff[len++] = '\0';
+        add_raw("", 1);
         return;
     }
     add_raw(str, strlen(str)+1);
@@ -243,10 +263,10 @@ void BlynkParam::add(const String& str)
     || defined(__ARDUINO_X86__) \
     || defined(__RFduino__)
 
-    size_t len = str.length()+1;
-    char buff[len];
-    const_cast<String&>(str).toCharArray(buff, len);
-    add_raw(buff, len);
+    const size_t l = str.length()+1;
+    char tmp[l];
+    const_cast<String&>(str).toCharArray(tmp, l);
+    add_raw(tmp, l);
 #else
     add(str.c_str());
 #endif
@@ -257,13 +277,16 @@ void BlynkParam::add(const String& str)
 inline
 void BlynkParam::add(const __FlashStringHelper* ifsh)
 {
+    if (ifsh == NULL) {
+        add_raw("", 1);
+        return;
+    }
     PGM_P p = reinterpret_cast<PGM_P>(ifsh);
     size_t l = strlen_P(p) + 1;
-    if (len + l > buff_size)
+    if (l > avail())
         return;
     memcpy_P(buff+len, p, l);
     len += l;
-    buff[len] = '\0';
 }
 
 #endif
@@ -326,10 +349,14 @@ void BlynkParam::add(const __FlashStringHelper* ifsh)
 
 #ifndef BLYNK_NO_FLOAT
 
+    // avr-libc dtostrf prints all integer digits (FLT_MAX has 39),
+    // so the buffer must fit: sign + 39 digits + '.' + precision + '\0'
+    #define BLYNK_AVR_DTOSTRF_BUFF(prec) (1 + 39 + 1 + (prec) + 1)
+
     inline
     void BlynkParam::add(float value)
     {
-        char str[33];
+        char str[BLYNK_AVR_DTOSTRF_BUFF(3)];
         dtostrf(value, 5, 3, str);
         add(str);
     }
@@ -337,7 +364,7 @@ void BlynkParam::add(const __FlashStringHelper* ifsh)
     inline
     void BlynkParam::add(double value)
     {
-        char str[33];
+        char str[BLYNK_AVR_DTOSTRF_BUFF(7)];
         dtostrf(value, 5, 7, str);
         add(str);
     }
@@ -350,37 +377,37 @@ void BlynkParam::add(const __FlashStringHelper* ifsh)
     inline
     void BlynkParam::add(int value)
     {
-        len += snprintf(buff+len, buff_size-len, "%i", value)+1;
+        commit_printed(snprintf(buff+len, avail(), "%i", value));
     }
 
     inline
     void BlynkParam::add(unsigned int value)
     {
-        len += snprintf(buff+len, buff_size-len, "%u", value)+1;
+        commit_printed(snprintf(buff+len, avail(), "%u", value));
     }
 
     inline
     void BlynkParam::add(long value)
     {
-        len += snprintf(buff+len, buff_size-len, "%li", value)+1;
+        commit_printed(snprintf(buff+len, avail(), "%li", value));
     }
 
     inline
     void BlynkParam::add(unsigned long value)
     {
-        len += snprintf(buff+len, buff_size-len, "%lu", value)+1;
+        commit_printed(snprintf(buff+len, avail(), "%lu", value));
     }
 
     inline
     void BlynkParam::add(long long value)
     {
-        len += snprintf(buff+len, buff_size-len, "%lli", value)+1;
+        commit_printed(snprintf(buff+len, avail(), "%lli", value));
     }
 
     inline
     void BlynkParam::add(unsigned long long value)
     {
-        len += snprintf(buff+len, buff_size-len, "%llu", value)+1;
+        commit_printed(snprintf(buff+len, avail(), "%llu", value));
     }
 
 #ifndef BLYNK_NO_FLOAT
@@ -408,13 +435,13 @@ void BlynkParam::add(const __FlashStringHelper* ifsh)
     inline
     void BlynkParam::add(float value)
     {
-        len += snprintf(buff+len, buff_size-len, "%2.3f", value)+1;
+        commit_printed(snprintf(buff+len, avail(), "%2.3f", value));
     }
 
     inline
     void BlynkParam::add(double value)
     {
-        len += snprintf(buff+len, buff_size-len, "%2.7f", value)+1;
+        commit_printed(snprintf(buff+len, avail(), "%2.7f", value));
     }
 
 #endif

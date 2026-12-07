@@ -227,7 +227,7 @@ private:
       uint32_t tbeg = micros();
       if (RPC_STATUS_OK == rpc_ncp_ping()) {
         uint32_t tend = micros();
-        BLYNK_LOG("NCP responding (baud %ld, %u us)", currentBaud, tend-tbeg);
+        BLYNK_LOG("NCP responding (baud %ld, %lu us)", currentBaud, (unsigned long)(tend-tbeg));
         if (currentBaud == targetBaud) {
           _pingFails = 0;
           return true;
@@ -240,7 +240,7 @@ private:
           tbeg = micros();
           if (RPC_STATUS_OK == rpc_ncp_ping()) {
             tend = micros();
-            BLYNK_LOG("NCP responding (baud %ld, %u us)", targetBaud, tend-tbeg);
+            BLYNK_LOG("NCP responding (baud %ld, %lu us)", targetBaud, (unsigned long)(tend-tbeg));
             _pingFails = 0;
             return true;
           } else {
@@ -456,24 +456,7 @@ public:
     }
 
     void printBanner() {
-#if defined(BLYNK_NO_FANCY_LOGO)
-        BLYNK_LOG1(BLYNK_F("Blynk v" BLYNK_VERSION " on " BLYNK_INFO_DEVICE
-            BLYNK_NEWLINE
-            " #StandWithUkraine    https://bit.ly/swua" BLYNK_NEWLINE
-            BLYNK_NEWLINE
-        ));
-#else
-        BLYNK_LOG1(BLYNK_F(BLYNK_NEWLINE
-            "    ___  __          __" BLYNK_NEWLINE
-            "   / _ )/ /_ _____  / /__" BLYNK_NEWLINE
-            "  / _  / / // / _ \\/  '_/" BLYNK_NEWLINE
-            " /____/_/\\_, /_//_/_/\\_\\" BLYNK_NEWLINE
-            "        /___/ v" BLYNK_VERSION " on " BLYNK_INFO_DEVICE BLYNK_NEWLINE
-            BLYNK_NEWLINE
-            " #StandWithUkraine    https://bit.ly/swua" BLYNK_NEWLINE
-            BLYNK_NEWLINE
-        ));
-#endif
+        BLYNK_PRINT_BANNER();
     }
 
 private:
@@ -492,7 +475,7 @@ private:
     String          _server;
     String          _tmplID;
     String          _tmplName;
-    RpcBlynkState   _state;
+    RpcBlynkState   _state = BLYNK_STATE_NOT_INITIALIZED;
     bool            _needReboot = false;
     bool            _needReinit = false;
     uint8_t         _pingFails = 0;

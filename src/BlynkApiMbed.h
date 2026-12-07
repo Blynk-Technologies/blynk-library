@@ -97,7 +97,7 @@ void BlynkApi<Proto>::processCmd(const void* buff, size_t len)
     if (++it >= param.end())
         return;
 
-    const uint8_t pin = BLYNK_DECODE_PIN(it);
+    const uint16_t pin = BLYNK_DECODE_PIN(it);
 
     switch(cmd16) {
 
@@ -105,8 +105,9 @@ void BlynkApi<Proto>::processCmd(const void* buff, size_t len)
 
     case BLYNK_HW_PM: {
         while (it < param.end()) {
-            const uint8_t pin = BLYNK_DECODE_PIN(it);
+            const uint16_t pin = BLYNK_DECODE_PIN(it);
             ++it;
+            if (it >= param.end()) break; // mode is missing
             if (!strcmp(it.asStr(), "in")) {
                 //pinMode(pin, INPUT);
             } else if (!strcmp(it.asStr(), "out") || !strcmp(it.asStr(), "pwm")) {
@@ -154,8 +155,9 @@ void BlynkApi<Proto>::processCmd(const void* buff, size_t len)
 
     case BLYNK_HW_VW: {
         ++it;
-        char* start = (char*)it.asStr();
-        BlynkParam param2(start, len - (start - (char*)buff));
+        // The value may be missing in a malformed message
+        const size_t offset = (it < param.end()) ? size_t(it.asStr() - (const char*)buff) : len;
+        BlynkParam param2((const char*)buff + offset, len - offset);
         BlynkReq req = { pin };
         callWriteHandler(req, param2);
     } break;

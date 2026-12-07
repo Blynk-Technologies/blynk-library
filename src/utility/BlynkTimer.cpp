@@ -38,6 +38,10 @@ static inline unsigned long elapsed() { return BlynkMillis(); }
 SimpleTimer::SimpleTimer()
     : numTimers (-1)
 {
+    // init() is deferred, as millis() may not work yet at this point
+    for (int i = 0; i < MAX_TIMERS; i++) {
+        timer[i] = timer_t();
+    }
 }
 
 void SimpleTimer::init() {
@@ -109,7 +113,10 @@ void SimpleTimer::run() {
         if (timer[i].callback_p) {
             timer[i].callback_p(timer[i].param);
         } else {
-            timer[i].callback();
+            // Call a copy: the callback may delete or change its own timer,
+            // which would destroy the std::function while it's still running
+            const timer_callback cb = timer[i].callback;
+            cb();
         }
 
         if (timer[i].toBeCalled == DEFCALL_RUNANDDEL) {
@@ -212,7 +219,7 @@ bool SimpleTimer::changeInterval(unsigned numTimer, unsigned long d) {
 }
 
 bool SimpleTimer::changeFunction(unsigned numTimer, const timer_callback& f) {
-    if (numTimer >= MAX_TIMERS) {
+    if (numTimer >= MAX_TIMERS || f == NULL) {
         return false;
     }
 
@@ -226,7 +233,7 @@ bool SimpleTimer::changeFunction(unsigned numTimer, const timer_callback& f) {
 }
 
 bool SimpleTimer::changeFunction(unsigned numTimer, timer_callback_p f, void* p) {
-    if (numTimer >= MAX_TIMERS) {
+    if (numTimer >= MAX_TIMERS || f == NULL) {
         return false;
     }
 
@@ -245,7 +252,7 @@ void SimpleTimer::deleteTimer(unsigned timerId) {
     }
 
     // nothing to delete if no timers are in use
-    if (numTimers == 0) {
+    if (numTimers <= 0) {
         return;
     }
 
@@ -338,5 +345,5 @@ void SimpleTimer::toggle(unsigned numTimer) {
 
 
 unsigned SimpleTimer::getNumTimers() {
-    return numTimers;
+    return (numTimers < 0) ? 0 : numTimers;
 }

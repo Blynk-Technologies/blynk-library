@@ -65,7 +65,8 @@ public:
         if (++it >= param.end())
             return;
 
-        strncpy(mTZ, it.asStr(), sizeof(mTZ));
+        strncpy(mTZ, it.asStr(), sizeof(mTZ) - 1);
+        mTZ[sizeof(mTZ) - 1] = '\0';
 
         if (++it >= param.end())
             return;
@@ -110,8 +111,9 @@ public:
     const char* getTZ()   const { return mTZ; }
     int32_t getTZ_Offset() const { return mTZ_Offset; }
 
+    // 1 = Mon, ..., 7 = Sun (0 = Sun is also accepted)
     bool isWeekdaySelected(int day) const {
-        return BlynkBitRead(mWeekdays, (day - 1) % 7);
+        return BlynkBitRead(mWeekdays, (((day - 1) % 7) + 7) % 7);
     }
 
 private:

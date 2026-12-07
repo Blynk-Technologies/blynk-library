@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 '''
  This is a pseudo-library implementation
  
@@ -20,7 +20,7 @@ try:
         "hs:p:t:",
         ["help", "server=", "port=", "token=", "sndbuf=", "rcvbuf=", "nodelay=", "dump"])
 except getopt.GetoptError:
-    print >>sys.stderr, __doc__
+    print(__doc__, file=sys.stderr)
     sys.exit(2)
 
 # Default options
@@ -34,7 +34,7 @@ DUMP = 0
 
 for o, v in opts:
     if o in ("-h", "--help"):
-        print __doc__
+        print(__doc__)
         sys.exit()
     elif o in ("-s", "--server"):
         SERVER = v
@@ -68,7 +68,7 @@ class MsgStatus:
 
 def hw(*args):
     # Convert params to string and join using \0
-    data = "\0".join(map(str, args))
+    data = "\0".join(map(str, args)).encode()
     dump("< " + " ".join(map(str, args)))
     # Prepend HW command header
     return hdr.pack(MsgType.HW, genMsgId(), len(data)) + data
@@ -85,49 +85,49 @@ def handle_hw(data):
         for (pin, mode) in pairs:
             pin = int(pin)
             if mode == 'in':
-                log("Pin %d mode INPUT" % pin)
+                log(f"Pin {pin} mode INPUT")
             elif mode == 'out':
-                log("Pin %d mode OUTPUT" % pin)
+                log(f"Pin {pin} mode OUTPUT")
             elif mode == 'pu':
-                log("Pin %d mode INPUT_PULLUP" % pin)
+                log(f"Pin {pin} mode INPUT_PULLUP")
             elif mode == 'pd':
-                log("Pin %d mode INPUT_PULLDOWN" % pin)
+                log(f"Pin {pin} mode INPUT_PULLDOWN")
             else:
-                log("Unknown pin %d mode: %s" % (pin, mode))
+                log(f"Unknown pin {pin} mode: {mode}")
 
     elif cmd == 'dw':
         pin = int(params.pop(0))
         val = params.pop(0)
-        log("Digital write pin %d, value %s" % (pin, val))
+        log(f"Digital write pin {pin}, value {val}")
         
     elif cmd == 'aw':
         pin = int(params.pop(0))
         val = params.pop(0)
-        log("Analog write pin %d, value %s" % (pin, val))
+        log(f"Analog write pin {pin}, value {val}")
         
     elif cmd == 'dr':           # This should read digital pin
         pin = int(params.pop(0))
-        log("Digital read pin %d" % pin)
+        log(f"Digital read pin {pin}")
         conn.sendall(hw("dw", pin, 1)) # Send value
 
     elif cmd == 'ar':           # This should do ADC read
         pin = int(params.pop(0))
-        log("Analog read pin %d" % pin)
+        log(f"Analog read pin {pin}")
         conn.sendall(hw("aw", pin, 123)) # Send value
 
     ### VIRTUAL pin operations
     elif cmd == 'vw':           # This should call user handler
         pin = int(params.pop(0))
         val = params.pop(0)
-        log("Virtual write pin %d, value %s" % (pin, val))
+        log(f"Virtual write pin {pin}, value {val}")
         
     elif cmd == 'vr':           # This should call user handler
         pin = int(params.pop(0))
-        log("Virtual read pin %d" % pin)
+        log(f"Virtual read pin {pin}")
         conn.sendall(hw("vw", pin, "hello")) # Send value
         
     else:
-        log("Unknown HW cmd: %s" % cmd)
+        log(f"Unknown HW cmd: {cmd}")
 
 static_msg_id = 1
 def genMsgId():
@@ -139,7 +139,7 @@ def genMsgId():
 
 start_time = time.time()
 def log(msg):
-    print "[{:7.3f}] {:}".format(float(time.time() - start_time), msg)
+    print(f"[{time.time() - start_time:7.3f}] {msg}")
 
 def dump(msg):
     if DUMP:
@@ -149,16 +149,16 @@ def receive(sock, length):
     d = []
     l = 0
     while l < length:
-        r = ''
+        r = b''
         try:
             r = sock.recv(length-l)
         except socket.timeout:
             continue
         if not r:
-            return ''
+            return b''
         d.append(r)
         l += len(r)
-    return ''.join(d)
+    return b''.join(d)
 
 # Threads
 
@@ -168,7 +168,7 @@ def readthread(conn):
         if not data:
             break
         msg_type, msg_id, msg_len = hdr.unpack(data)
-        dump("Got {0}, {1}, {2}".format(msg_type, msg_id, msg_len))
+        dump(f"Got {msg_type}, {msg_id}, {msg_len}")
         if msg_type == MsgType.RSP:
             pass
         elif msg_type == MsgType.PING:
@@ -176,7 +176,7 @@ def readthread(conn):
             # Send Pong
             conn.sendall(hdr.pack(MsgType.RSP, msg_id, MsgStatus.OK))
         elif msg_type == MsgType.HW or msg_type == MsgType.BRIDGE:
-            data = receive(conn, msg_len)
+            data = receive(conn, msg_len).decode('utf-8', 'replace')
             # Print HW message
             dump("> " + " ".join(data.split("\0")))
             handle_hw(data)
@@ -192,7 +192,7 @@ def writethread(conn):
         conn.sendall(hdr.pack(MsgType.PING, genMsgId(), 0))
 
 # Main code
-log('Connecting to %s:%d' % (SERVER, PORT))
+log(f'Connecting to {SERVER}:{PORT}')
 try:
     conn = socket.create_connection((SERVER, PORT), 3)
 except:
@@ -203,26 +203,26 @@ if NODELAY != 0:
     conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 if SNDBUF != 0:
     sndbuf = conn.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF)
-    log('Default SNDBUF %s changed to %s' % (sndbuf, SNDBUF))
+    log(f'Default SNDBUF {sndbuf} changed to {SNDBUF}')
     conn.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SNDBUF)
 if RCVBUF != 0:
     rcvbuf = conn.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
-    log('Default RCVBUF %s changed to %s' % (rcvbuf, RCVBUF))
+    log(f'Default RCVBUF {rcvbuf} changed to {RCVBUF}')
     conn.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, RCVBUF)
     
 # Authenticate
-conn.sendall(hdr.pack(MsgType.LOGIN, genMsgId(), len(TOKEN)))
-conn.sendall(TOKEN)
+conn.sendall(hdr.pack(MsgType.LOGIN, genMsgId(), len(TOKEN.encode())))
+conn.sendall(TOKEN.encode())
 data = receive(conn, hdr.size)
 if not data:
     log("Auth timeout")
     sys.exit(1)
 
 msg_type, msg_id, status = hdr.unpack(data)
-dump("Got {0}, {1}, {2}".format(msg_type, msg_id, status))
+dump(f"Got {msg_type}, {msg_id}, {status}")
 
 if status != MsgStatus.OK:
-    log("Auth failed: %d" % status)
+    log(f"Auth failed: {status}")
     sys.exit(1)
 
 wt = Thread(target=readthread,  args=(conn,))

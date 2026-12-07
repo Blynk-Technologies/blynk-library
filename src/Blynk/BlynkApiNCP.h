@@ -139,46 +139,69 @@ public:
      * @param property Property name ("label", "labels", "color", ...)
      * @param value    Property value
      */
-    template <typename... Args>
-    void setProperty(int pin, const char* property, Args... values) {
+    template <typename T, typename... Args>
+    void setProperty(int pin, const T& property, Args... values) {
         BlynkParam cmd(mem, 0, sizeof(mem));
         cmd.add_multi(values...);
 
         rpc_buffer_t val = { (uint8_t*)cmd.getBuffer(), cmd.getLength()-1 };
-        rpc_blynk_setProperty(pin, property, val);
+        rpc_blynk_setProperty(pin, ncpStr(property), val);
     }
 
-    void setProperty(int pin, const char* property, const BlynkParam& param) {
+    template <typename T>
+    void setProperty(int pin, const T& property, const BlynkParam& param) {
         rpc_buffer_t val = { (uint8_t*)param.getBuffer(), param.getLength()-1 };
-        rpc_blynk_setProperty(pin, property, val);
+        rpc_blynk_setProperty(pin, ncpStr(property), val);
     }
 
-    void setProperty(int pin, const char* property, const BlynkParamAllocated& param) {
+    template <typename T>
+    void setProperty(int pin, const T& property, const BlynkParamAllocated& param) {
         rpc_buffer_t val = { (uint8_t*)param.getBuffer(), param.getLength()-1 };
-        rpc_blynk_setProperty(pin, property, val);
+        rpc_blynk_setProperty(pin, ncpStr(property), val);
     }
 
-    void logEvent(const char* event_name) {
-        rpc_blynk_logEvent(event_name, "");
+    template <typename NAME>
+    void logEvent(const NAME& event_name) {
+        rpc_blynk_logEvent(ncpStr(event_name), "");
     }
 
-    void logEvent(const char* event_name, const char* description) {
-        rpc_blynk_logEvent(event_name, description);
+    template <typename NAME, typename DESCR>
+    void logEvent(const NAME& event_name, const DESCR& description) {
+        rpc_blynk_logEvent(ncpStr(event_name), ncpStr(description));
     }
 
-    void resolveEvent(const char* event_name) {
-        rpc_blynk_resolveEvent(event_name);
+    template <typename NAME>
+    void resolveEvent(const NAME& event_name) {
+        rpc_blynk_resolveEvent(ncpStr(event_name));
     }
 
-    void resolveAllEvents(const char* event_name) {
-        rpc_blynk_resolveAllEvents(event_name);
+    template <typename NAME>
+    void resolveAllEvents(const NAME& event_name) {
+        rpc_blynk_resolveAllEvents(ncpStr(event_name));
     }
 
-    void setMetadata(const char* field_name, const char* value) {
-        rpc_blynk_setMetadata(field_name, value);
+    template <typename T, typename T2>
+    void setMetadata(const T& field_name, const T2& value) {
+        rpc_blynk_setMetadata(ncpStr(field_name), ncpStr(value));
     }
+
+    // TODO: syncMetadata is not supported by BlynkNcpDriver yet:
+    // it has no RPC to request a metadata field, and no NCP -> MCU
+    // callback to deliver the reply to BLYNK_WRITE(InternalPinMETA).
+    // Enable once the driver and NCP firmware provide it.
+    /*
+    void syncMetadata(const char* field_name) {
+        rpc_blynk_syncMetadata(field_name);
+    }
+    */
 
 protected:
+
+    // The NCP RPC takes C strings: accept the same string types as the regular API
+    static const char* ncpStr(const char* s) { return s ? s : ""; }
+#if defined(ARDUINO) || defined(SPARK) || defined(PARTICLE)
+    static const char* ncpStr(const String& s) { return s.c_str(); }
+#endif
 
     char mem[BLYNK_MAX_SENDBYTES];
 };

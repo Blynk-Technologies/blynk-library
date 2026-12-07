@@ -199,7 +199,7 @@ public:
     unsigned getNumTimers();
 
     // returns the number of available timers
-    unsigned getNumAvailableTimers() { return MAX_TIMERS - numTimers; };
+    unsigned getNumAvailableTimers() { return (numTimers < 0) ? 0 : (MAX_TIMERS - numTimers); };
 
 private:
     // deferred call constants

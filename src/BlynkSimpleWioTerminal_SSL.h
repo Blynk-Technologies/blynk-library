@@ -8,8 +8,8 @@
  *
  */
 
-#ifndef BlynkSimpleWioTerminal_h
-#define BlynkSimpleWioTerminal_h
+#ifndef BlynkSimpleWioTerminal_SSL_h
+#define BlynkSimpleWioTerminal_SSL_h
 
 #ifndef SEEED_WIO_TERMINAL
 #error This code is intended to run on the Wio Terminal platform! Please check your Tools->Board setting.

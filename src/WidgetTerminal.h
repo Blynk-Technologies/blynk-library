@@ -41,7 +41,7 @@ class WidgetTerminal
 #endif
 {
 public:
-    WidgetTerminal(uint8_t vPin = -1)
+    WidgetTerminal(uint16_t vPin = -1)
         : BlynkWidgetBase(vPin)
         , mOutQty(0)
     {}
@@ -81,8 +81,8 @@ public:
     void process(const BlynkParam& param) {
         mRxBuff.put((uint8_t*)param.getBuffer(), param.getLength());
 
-        if (mAppendCR) { mRxBuff.put('\r'); }
-        if (mAppendLF) { mRxBuff.put('\n'); }
+        if (mAppendCR) { mRxBuff.put((const uint8_t*)"\r", 1); }
+        if (mAppendLF) { mRxBuff.put((const uint8_t*)"\n", 1); }
     }
 
     void onWrite(BlynkReq BLYNK_UNUSED &request, const BlynkParam& param) {

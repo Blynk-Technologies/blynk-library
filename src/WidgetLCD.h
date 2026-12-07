@@ -16,7 +16,7 @@ class WidgetLCD
     : public BlynkWidgetBase
 {
 public:
-    WidgetLCD(uint8_t vPin) : BlynkWidgetBase(vPin) {}
+    WidgetLCD(uint16_t vPin) : BlynkWidgetBase(vPin) {}
 
     void clear() {
         Blynk.virtualWrite(mPin, "clr");

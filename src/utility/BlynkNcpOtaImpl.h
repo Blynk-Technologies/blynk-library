@@ -1,6 +1,8 @@
 
 // NOTE: This requires ArduinoOTA library
 
+#include <Blynk/BlynkUtility.h>
+
 #if   defined(__AVR__) && (FLASHEND >= 0xFFFF)
 #include "InternalStorageAVR.h"
 #elif defined(ARDUINO_ARCH_STM32)
@@ -48,21 +50,6 @@ static struct {
   BlynkOtaState state;
 } ota_info;
 
-uint32_t calcCRC32(const void* data, size_t length, uint32_t previousCrc32 = 0)
-{
-  // NOTE: normal representation for Polynomial is 04C11DB7
-  const uint32_t Polynomial = 0xEDB88320; // reversed representation
-  uint32_t crc = ~previousCrc32;
-  const uint8_t* ptr = (const uint8_t*)data;
-  while (length--) {
-    crc ^= *ptr++;
-    for (unsigned int j = 0; j < 8; j++) {
-      crc = (crc >> 1) ^ (-int(crc & 1) & Polynomial);
-    }
-  }
-  return ~crc;
-}
-
 
 bool rpc_client_otaUpdateAvailable_impl(const char* filename, uint32_t filesize, const char* fw_type, const char* fw_ver, const char* fw_build)
 {
@@ -75,8 +62,8 @@ bool rpc_client_otaUpdateAvailable_impl(const char* filename, uint32_t filesize,
   //InternalStorage.debugPrint();
 
   uint32_t percentSize = ((filesize * 100) / maxSize);
-  BLYNK_LOG("OTA update: %s size: %d (%d%%), type: %s, version: %s, build: %s",
-      filename, filesize, percentSize, fw_type, fw_ver, fw_build);
+  BLYNK_LOG("OTA update: %s size: %lu (%lu%%), type: %s, version: %s, build: %s",
+      filename, (unsigned long)filesize, (unsigned long)percentSize, fw_type, fw_ver, fw_build);
 
   if (filesize == 0 || filesize > maxSize) {
     BLYNK_LOG("File size is invalid");
@@ -106,16 +93,25 @@ bool rpc_client_otaUpdateAvailable_impl(const char* filename, uint32_t filesize,
 
 bool rpc_client_otaUpdateWrite_impl(uint32_t offset, rpc_buffer_t chunk, uint32_t crc32)
 {
-  bool crcOK = (calcCRC32(chunk.data, chunk.length) == crc32);
+  if (ota_info.state != OTA_STATE_IN_PROGRESS) {
+    BLYNK_LOG("OTA not started");
+    return false;
+  }
+
+  bool crcOK = (BlynkCRC32(chunk.data, chunk.length) == crc32);
 
 #if defined(BLYNK_DEBUG_ALL)
-  BLYNK_LOG("OTA chunk @% 6x, size: %d, crc: %08x => %s",
-      offset, chunk.length, crc32, crcOK ? "OK" : "fail!");
+  BLYNK_LOG("OTA chunk @% 6lx, size: %u, crc: %08lx => %s",
+      (unsigned long)offset, (unsigned)chunk.length, (unsigned long)crc32, crcOK ? "OK" : "fail!");
 #endif
 
   if (!crcOK) { return false; }
   if (ota_info.offset != offset) {
     BLYNK_LOG("Offset mismatch");
+    return false;
+  }
+  if (chunk.length > ota_info.size - ota_info.offset) {
+    BLYNK_LOG("Chunk exceeds file size");
     return false;
   }
 
@@ -128,7 +124,7 @@ bool rpc_client_otaUpdateWrite_impl(uint32_t offset, rpc_buffer_t chunk, uint32_
   }
 
   // Compute cumulative CRC32
-  ota_info.crc32  = calcCRC32(chunk.data, chunk.length, ota_info.crc32);
+  ota_info.crc32  = BlynkCRC32(chunk.data, chunk.length, ota_info.crc32);
   ota_info.offset += chunk.length;
 
 #ifdef BLYNK_PRINT
@@ -150,31 +146,32 @@ bool rpc_client_otaUpdateFinish_impl()
   BLYNK_PRINT.println();
 #endif
 
-  if (ota_info.offset != ota_info.size) {
-    BLYNK_LOG("File size mismatch");
+  // NOTE: on failure, the storage is not closed on purpose:
+  // closing may commit (i.e. mark as bootable) the broken image
+  if (ota_info.state != OTA_STATE_IN_PROGRESS) {
+    BLYNK_LOG("OTA not started");
     return false;
   }
-
-  rpc_buffer_t digest;
-  if (rpc_blynk_otaUpdateGetMD5(&digest)) {
-    //LOG_HEX("Expected MD5:    ", digest.data, digest.length);
-  }
-  if (rpc_blynk_otaUpdateGetSHA256(&digest)) {
-    //LOG_HEX("Expected SHA256: ", digest.data, digest.length);
+  if (ota_info.offset != ota_info.size) {
+    BLYNK_LOG("File size mismatch");
+    ota_info.state = OTA_STATE_IDLE;
+    return false;
   }
 
   uint32_t expectedCRC32 = 0;
   if (!rpc_blynk_otaUpdateGetCRC32(&expectedCRC32)) {
     BLYNK_LOG("Cannot get CRC32");
+    ota_info.state = OTA_STATE_IDLE;
     return false;
   }
   if (expectedCRC32 != ota_info.crc32) {
-    BLYNK_LOG("CRC32 check failed (expected: %08x, actual: %08x)",
-        expectedCRC32, ota_info.crc32);
+    BLYNK_LOG("CRC32 check failed (expected: %08lx, actual: %08lx)",
+        (unsigned long)expectedCRC32, (unsigned long)ota_info.crc32);
+    ota_info.state = OTA_STATE_IDLE;
     return false;
   }
 
-  BLYNK_LOG("CRC32 verified: %08x", ota_info.crc32);
+  BLYNK_LOG("CRC32 verified: %08lx", (unsigned long)ota_info.crc32);
 
   // Apply the update and restart
   InternalStorage.close();
@@ -186,6 +183,7 @@ bool rpc_client_otaUpdateFinish_impl()
 void rpc_client_otaUpdateCancel_impl() {
   BLYNK_LOG("OTA canceled");
 
+  ota_info.state = OTA_STATE_IDLE;
   InternalStorage.close();
 }
 
@@ -203,8 +201,9 @@ void ota_run() {
     } break;
 #endif
     case OTA_STATE_START: {
-      rpc_blynk_otaUpdateStart(1024);
+      // Set the state first: chunks may arrive while this call is in progress
       ota_info.state = OTA_STATE_IN_PROGRESS;
+      rpc_blynk_otaUpdateStart(1024);
     } break;
     case OTA_STATE_APPLY: {
       BLYNK_LOG("Applying the update");

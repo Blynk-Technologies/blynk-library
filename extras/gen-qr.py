@@ -1,10 +1,11 @@
-# coding: utf-8
-import sys
-import pyqrcode
-import gzip, zlib
 import base64
+import gzip
 import json
 import re
+import sys
+import zlib
+
+import pyqrcode
 
 #data = sys.argv[1]
 

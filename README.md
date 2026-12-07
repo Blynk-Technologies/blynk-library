@@ -17,7 +17,7 @@ __________
 
 - With Blynk Library you can connect **over 400 hardware models** (including ESP8266, ESP32, NodeMCU, all Arduinos, Raspberry Pi, Particle, Texas Instruments, etc.) to the Blynk Cloud.
 
-- With Blynk apps for **iOS** and **Android** apps you can easily drag-n-drop graphic interfaces for any DIY or commercial project. It's a pure WYSIWG experience: no coding on iOS or Android required. 
+- With Blynk apps for **iOS** and **Android** apps you can easily drag-n-drop graphic interfaces for any DIY or commercial project. It's a pure WYSIWYG experience: no coding on iOS or Android required. 
 
 - Hardware can connect to Blynk Cloud over the Internet using hardware connectivity available on your board (like ESP32), or with the use of various shields (Ethernet, WiFi, GSM, LTE, etc). Blynk Cloud is available for every user of Blynk **for free**.
 
@@ -41,6 +41,12 @@ __________
 * Connect your Arduino with Ethernet shield to the internet
 
 When you are connected - check the included examples on how to use different types of connections (transports) and explore Blynk features. You can combine any example for your hardware + transport + features.
+
+### Security note
+
+Most transports (`BlynkSimple*.h` without the `_SSL` suffix) connect over **plain TCP** (port `80` by default).
+This means the Auth Token and all data are sent **unencrypted**. Use an `_SSL` transport (i.e. `BlynkSimpleEsp32_SSL.h`, `BlynkSimpleEsp8266_SSL.h`)
+or Blynk.Edgent whenever your hardware supports it.
 
 ## Documentation and other helpful links
 

@@ -16,7 +16,7 @@ class WidgetMap
     : public BlynkWidgetBase
 {
 public:
-    WidgetMap(uint8_t vPin) : BlynkWidgetBase(vPin) {}
+    WidgetMap(uint16_t vPin) : BlynkWidgetBase(vPin) {}
 
     void clear() {
         Blynk.virtualWrite(mPin, "clr");

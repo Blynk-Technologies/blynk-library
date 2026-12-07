@@ -101,6 +101,21 @@ public:
 
     }
 
+    ~BlynkConsole() {
+        for (unsigned i = 0; i < commandsQty; i++) {
+            switch (commands[i].type) {
+            case SIMPLE:      delete commands[i].f_simp;   break;
+            case WITH_ARGS:   delete commands[i].f_args;   break;
+            case WITH_PARAMS: delete commands[i].f_params; break;
+            case SUB_CONSOLE: break; // Not owned
+            }
+        }
+    }
+
+    // Owns the handlers (and "help" captures this), so copying is unsafe
+    BlynkConsole(const BlynkConsole&) = delete;
+    BlynkConsole& operator=(const BlynkConsole&) = delete;
+
 #ifdef BLYNK_CONSOLE_USE_STREAM
     void print() {}
 
@@ -200,15 +215,16 @@ private:
                     (*(handler.f_args))(argc-1, (const char**)(argv+1));
                     break;
                 case WITH_PARAMS: {
-                    size_t len = (cmdPtr - cmdBuff);
-                    if (len > 0 && len < BLYNK_CONSOLE_INPUT_BUFFER) {
-                        char mem[len];
-                        BlynkParam param(mem, 0, sizeof(mem));
-                        for (int i = 1; i < argc; i++) {
-                            param.add(argv[i]);
-                        }
-                        (*(handler.f_params))(param);
+                    size_t len = 1;
+                    for (int i = 1; i < argc; i++) {
+                        len += strlen(argv[i]) + 1;
                     }
+                    char mem[len];
+                    BlynkParam param(mem, 0, sizeof(mem));
+                    for (int i = 1; i < argc; i++) {
+                        param.add(argv[i]);
+                    }
+                    (*(handler.f_params))(param);
                     break;
                 }
                 case SUB_CONSOLE:
@@ -281,6 +297,9 @@ private:
         char* outp = buff;
         while (*buff) {
             if (*buff == '\\') {
+                if (*(buff+1) == '\0') {
+                    break; // Trailing backslash: drop it
+                }
                 switch (*(buff+1)) {
                 case '0':  *outp++ = '\0'; break;
                 case 'b':  *outp++ = '\b'; break;
@@ -288,9 +307,15 @@ private:
                 case 'r':  *outp++ = '\r'; break;
                 case 't':  *outp++ = '\t'; break;
                 case 'x': {
-                    char hex[3] = { *(buff+2), *(buff+3), '\0' };
-                    *outp = strtol(hex, NULL, 16);
-                    buff += 2; outp += 1;
+                    // Up to 2 hex digits, never past the end of string
+                    char hex[3] = { '\0', '\0', '\0' };
+                    int n = 0;
+                    while (n < 2 && *(buff+2+n)) {
+                        hex[n] = *(buff+2+n);
+                        n++;
+                    }
+                    *outp++ = strtol(hex, NULL, 16);
+                    buff += n;
                     break;
                 }
                 // Otherwise just pass the letter
