@@ -49,6 +49,27 @@ bool            BlynkResetImplemented();
 #define BLYNK_LOG_FN()       BLYNK_LOG3(BLYNK_F(__FUNCTION__), '@', __LINE__);
 #define BLYNK_LOG_TROUBLE(t) BLYNK_LOG2(BLYNK_F("Trouble detected: http://docs.blynk.cc/#troubleshooting-"), t)
 
+// Startup banner (a macro, as BLYNK_INFO_DEVICE may be defined after this header)
+#if defined(BLYNK_NO_FANCY_LOGO)
+    #define BLYNK_BANNER_TEXT                                                   \
+        "Blynk v" BLYNK_VERSION " on " BLYNK_INFO_DEVICE BLYNK_NEWLINE          \
+        " #StandWithUkraine    https://bit.ly/swua" BLYNK_NEWLINE               \
+        BLYNK_NEWLINE
+#else
+    #define BLYNK_BANNER_TEXT                                                   \
+        BLYNK_NEWLINE                                                           \
+        "    ___  __          __" BLYNK_NEWLINE                                 \
+        "   / _ )/ /_ _____  / /__" BLYNK_NEWLINE                               \
+        "  / _  / / // / _ \\/  '_/" BLYNK_NEWLINE                              \
+        " /____/_/\\_, /_//_/_/\\_\\" BLYNK_NEWLINE                              \
+        "        /___/ v" BLYNK_VERSION " on " BLYNK_INFO_DEVICE BLYNK_NEWLINE  \
+        BLYNK_NEWLINE                                                           \
+        " #StandWithUkraine    https://bit.ly/swua" BLYNK_NEWLINE               \
+        BLYNK_NEWLINE
+#endif
+
+#define BLYNK_PRINT_BANNER() BLYNK_LOG1(BLYNK_F(BLYNK_BANNER_TEXT))
+
 #ifndef BLYNK_PRINT
 #undef BLYNK_DEBUG
 #endif
@@ -150,14 +171,29 @@ bool            BlynkResetImplemented();
 
     #elif defined(__MBED__)
 
-        #define BLYNK_LOG(msg, ...)       { BLYNK_PRINT.printf("[%ld] " msg BLYNK_NEWLINE, BlynkMillis(), ##__VA_ARGS__); }
-        #define BLYNK_LOG1(p1)            { BLYNK_LOG(p1);}
-        #define BLYNK_LOG2(p1,p2)         { BLYNK_LOG(p1,p2);}
-        #define BLYNK_LOG3(p1,p2,p3)      { BLYNK_LOG(p1,p2,p3);}
-        #define BLYNK_LOG4(p1,p2,p3,p4)   { BLYNK_LOG(p1,p2,p3,p4);}
-        #define BLYNK_LOG6(p1,p2,p3,p4,p5,p6)   { BLYNK_LOG(p1,p2,p3,p4,p5,p6);}
+        #define BLYNK_LOG(msg, ...)       { BLYNK_PRINT.printf("[%lu] " msg BLYNK_NEWLINE, (unsigned long)BlynkMillis(), ##__VA_ARGS__); }
 
-        #define BLYNK_LOG_TIME() BLYNK_PRINT.printf("[%ld]", BlynkMillis());
+        // Print one value of any basic type (the LOGn arguments are not format strings).
+        // The stream is a parameter, so BLYNK_PRINT may be declared after this header
+        template <class S> static inline void blynk_log_part(S& o, const char* s)        { o.printf("%s", s ? s : "(null)"); }
+        template <class S> static inline void blynk_log_part(S& o, char c)               { o.printf("%c", c); }
+        template <class S> static inline void blynk_log_part(S& o, int v)                { o.printf("%d", v); }
+        template <class S> static inline void blynk_log_part(S& o, unsigned v)           { o.printf("%u", v); }
+        template <class S> static inline void blynk_log_part(S& o, long v)               { o.printf("%ld", v); }
+        template <class S> static inline void blynk_log_part(S& o, unsigned long v)      { o.printf("%lu", v); }
+        template <class S> static inline void blynk_log_part(S& o, long long v)          { o.printf("%lld", v); }
+        template <class S> static inline void blynk_log_part(S& o, unsigned long long v) { o.printf("%llu", v); }
+        template <class S> static inline void blynk_log_part(S& o, double v)             { o.printf("%.2f", v); }
+        template <class S> static inline void blynk_log_part(S& o, const void* p)        { o.printf("%p", p); }
+
+        #define BLYNK_LOG_PART(p)         blynk_log_part(BLYNK_PRINT, p);
+        #define BLYNK_LOG1(p1)            { BLYNK_LOG_TIME(); BLYNK_LOG_PART(p1) BLYNK_PRINT.printf(BLYNK_NEWLINE); }
+        #define BLYNK_LOG2(p1,p2)         { BLYNK_LOG_TIME(); BLYNK_LOG_PART(p1) BLYNK_LOG_PART(p2) BLYNK_PRINT.printf(BLYNK_NEWLINE); }
+        #define BLYNK_LOG3(p1,p2,p3)      { BLYNK_LOG_TIME(); BLYNK_LOG_PART(p1) BLYNK_LOG_PART(p2) BLYNK_LOG_PART(p3) BLYNK_PRINT.printf(BLYNK_NEWLINE); }
+        #define BLYNK_LOG4(p1,p2,p3,p4)   { BLYNK_LOG_TIME(); BLYNK_LOG_PART(p1) BLYNK_LOG_PART(p2) BLYNK_LOG_PART(p3) BLYNK_LOG_PART(p4) BLYNK_PRINT.printf(BLYNK_NEWLINE); }
+        #define BLYNK_LOG6(p1,p2,p3,p4,p5,p6)   { BLYNK_LOG_TIME(); BLYNK_LOG_PART(p1) BLYNK_LOG_PART(p2) BLYNK_LOG_PART(p3) BLYNK_LOG_PART(p4) BLYNK_LOG_PART(p5) BLYNK_LOG_PART(p6) BLYNK_PRINT.printf(BLYNK_NEWLINE); }
+
+        #define BLYNK_LOG_TIME() BLYNK_PRINT.printf("[%lu] ", (unsigned long)BlynkMillis());
 
 #ifdef BLYNK_DEBUG
         #define BLYNK_DBG_BREAK()    raise(SIGTRAP);
@@ -166,7 +202,7 @@ bool            BlynkResetImplemented();
         static inline
         void BLYNK_DBG_DUMP(const char* msg, const void* addr, size_t len) {
             BLYNK_LOG_TIME();
-            BLYNK_PRINT.printf(msg);
+            BLYNK_PRINT.printf("%s", msg);
             int l2 = len;
             const uint8_t* octets = (const uint8_t*)addr;
             bool prev_print = true;
@@ -195,15 +231,22 @@ bool            BlynkResetImplemented();
         #include <signal.h>
 
         #include <iostream>
-        using namespace std;
-        #define BLYNK_LOG(msg, ...)       { fprintf(BLYNK_PRINT, "[%ld] " msg BLYNK_NEWLINE, BlynkMillis(), ##__VA_ARGS__); }
-        #define BLYNK_LOG1(p1)            { BLYNK_LOG_TIME(); cout << p1 << endl; }
-        #define BLYNK_LOG2(p1,p2)         { BLYNK_LOG_TIME(); cout << p1 << p2 << endl; }
-        #define BLYNK_LOG3(p1,p2,p3)      { BLYNK_LOG_TIME(); cout << p1 << p2 << p3 << endl; }
-        #define BLYNK_LOG4(p1,p2,p3,p4)   { BLYNK_LOG_TIME(); cout << p1 << p2 << p3 << p4 << endl; }
-        #define BLYNK_LOG6(p1,p2,p3,p4,p5,p6)   { BLYNK_LOG_TIME(); cout << p1 << p2 << p3 << p4 << p5 << p6 << endl; }
+        #include <sstream>
 
-        #define BLYNK_LOG_TIME() cout << '[' << BlynkMillis() << "] ";
+        // All log output goes to BLYNK_PRINT (a FILE*, i.e. stdout or stderr),
+        // one line at a time, flushed so it shows up promptly when piped
+        #define BLYNK_LOG(msg, ...)       { fprintf(BLYNK_PRINT, "[%lu] " msg "\n", (unsigned long)BlynkMillis(), ##__VA_ARGS__); fflush(BLYNK_PRINT); }
+
+        // Any type that works with std::ostream can be logged
+        #define BLYNK_LOG_STREAM(parts)   { std::ostringstream blynk_log_ss; blynk_log_ss << parts; \
+                                            BLYNK_LOG("%s", blynk_log_ss.str().c_str()); }
+        #define BLYNK_LOG1(p1)            BLYNK_LOG_STREAM((p1))
+        #define BLYNK_LOG2(p1,p2)         BLYNK_LOG_STREAM((p1) << (p2))
+        #define BLYNK_LOG3(p1,p2,p3)      BLYNK_LOG_STREAM((p1) << (p2) << (p3))
+        #define BLYNK_LOG4(p1,p2,p3,p4)   BLYNK_LOG_STREAM((p1) << (p2) << (p3) << (p4))
+        #define BLYNK_LOG6(p1,p2,p3,p4,p5,p6)   BLYNK_LOG_STREAM((p1) << (p2) << (p3) << (p4) << (p5) << (p6))
+
+        #define BLYNK_LOG_TIME() fprintf(BLYNK_PRINT, "[%lu] ", (unsigned long)BlynkMillis());
 
 #ifdef BLYNK_DEBUG
         #define BLYNK_DBG_BREAK()    raise(SIGTRAP);
@@ -228,7 +271,7 @@ bool            BlynkResetImplemented();
                     prev_print = false;
                 }
             }
-            fprintf(BLYNK_PRINT, "%s" BLYNK_NEWLINE, prev_print?"":"]");
+            fprintf(BLYNK_PRINT, "%s\n", prev_print?"":"]");
         }
 #endif
 

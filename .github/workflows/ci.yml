@@ -368,8 +368,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - name: Build Linux target
-        run: make -C linux
+      - name: Install OpenSSL
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - name: Build Linux target (plain TCP)
+        run: make -C linux clean all ssl=0
+        env:
+          CXXFLAGS:
+            -DBLYNK_TEMPLATE_ID="\"TMPLxxxx\""
+            -DBLYNK_TEMPLATE_NAME="\"MyDevice\""
+      - name: Build Linux target (TLS)
+        run: make -C linux clean all
         env:
           CXXFLAGS:
             -DBLYNK_TEMPLATE_ID="\"TMPLxxxx\""

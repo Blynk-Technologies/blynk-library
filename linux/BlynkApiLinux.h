@@ -17,14 +17,29 @@
     #define BLYNK_INFO_DEVICE  "Linux"
 #endif
 
+#ifndef BLYNK_INFO_CONNECTION
+    #define BLYNK_INFO_CONNECTION  "Socket"
+#endif
+
 template<class Proto>
 BLYNK_FORCE_INLINE
 void BlynkApi<Proto>::sendInfo()
 {
     static const char profile[] BLYNK_PROGMEM = "blnkinf\0"
-        BLYNK_PARAM_KV("ver"    , BLYNK_VERSION)
+
+        // Firmware info
+        BLYNK_PARAM_KV("mcu"    , BLYNK_FIRMWARE_VERSION)
+#ifdef BLYNK_FIRMWARE_TYPE
+        BLYNK_PARAM_KV("fw-type", BLYNK_FIRMWARE_TYPE)
+#endif
+        BLYNK_PARAM_KV("build"  , __DATE__ " " __TIME__)
+        BLYNK_PARAM_KV("blynk"  , BLYNK_VERSION)
+
+        // Protocol setup
         BLYNK_PARAM_KV("h-beat" , BLYNK_TOSTRING(BLYNK_HEARTBEAT))
         BLYNK_PARAM_KV("buff-in", BLYNK_TOSTRING(BLYNK_MAX_READBYTES))
+
+        // Additional info
 #ifdef BLYNK_INFO_DEVICE
         BLYNK_PARAM_KV("dev"    , BLYNK_INFO_DEVICE)
 #endif
@@ -34,20 +49,12 @@ void BlynkApi<Proto>::sendInfo()
 #ifdef BLYNK_INFO_CONNECTION
         BLYNK_PARAM_KV("con"    , BLYNK_INFO_CONNECTION)
 #endif
-#ifdef BLYNK_FIRMWARE_TYPE
-        BLYNK_PARAM_KV("fw-type", BLYNK_FIRMWARE_TYPE)
-#endif
-#ifdef BLYNK_FIRMWARE_VERSION
-        BLYNK_PARAM_KV("fw"     , BLYNK_FIRMWARE_VERSION)
-#endif
-        BLYNK_PARAM_KV("build"  , __DATE__ " " __TIME__)
         "\0"
     ;
     const size_t profile_len = sizeof(profile)-8-2;
 
     char mem_dyn[64];
     BlynkParam profile_dyn(mem_dyn, 0, sizeof(mem_dyn));
-    profile_dyn.add_key("conn", "Socket");
 #ifdef BLYNK_TEMPLATE_ID
     {
         const char* tmpl = BLYNK_TEMPLATE_ID;
@@ -76,7 +83,7 @@ void BlynkApi<Proto>::processCmd(const void* buff, size_t len)
     if (++it >= param.end())
         return;
 
-    const uint8_t pin = it.asInt();
+    const uint16_t pin = it.asInt();
 
     switch(cmd16) {
 
@@ -85,6 +92,7 @@ void BlynkApi<Proto>::processCmd(const void* buff, size_t len)
     case BLYNK_HW_PM: {
         while (it < param.end()) {
             ++it;
+            if (it >= param.end()) break; // mode is missing
 #ifdef BLYNK_DEBUG
             BLYNK_LOG4(BLYNK_F("Invalid pin "), pin, BLYNK_F(" mode "), it.asStr());
 #endif
@@ -97,7 +105,7 @@ void BlynkApi<Proto>::processCmd(const void* buff, size_t len)
         rsp.add("dw");
         rsp.add(pin);
         rsp.add(0); // TODO
-        static_cast<Proto*>(this)->sendCmd(BLYNK_CMD_HARDWARE, 0, rsp.getBuffer(), rsp.getLength()-1);
+        static_cast<Proto*>(this)->sendCmd(BLYNK_CMD_HARDWARE, 0, rsp.getBuffer(), rsp.getLength());
     } break;
     case BLYNK_HW_DW: {
         // Should be 1 parameter (value)
@@ -105,6 +113,14 @@ void BlynkApi<Proto>::processCmd(const void* buff, size_t len)
             return;
 
         // TODO: digitalWrite(pin, it.asInt() ? HIGH : LOW);
+    } break;
+    case BLYNK_HW_AR: {
+        char mem[16];
+        BlynkParam rsp(mem, 0, sizeof(mem));
+        rsp.add("aw");
+        rsp.add(pin);
+        rsp.add(0); // TODO
+        static_cast<Proto*>(this)->sendCmd(BLYNK_CMD_HARDWARE, 0, rsp.getBuffer(), rsp.getLength());
     } break;
     case BLYNK_HW_AW: {
         // Should be 1 parameter (value)
@@ -118,8 +134,9 @@ void BlynkApi<Proto>::processCmd(const void* buff, size_t len)
 
     case BLYNK_HW_VW: {
         ++it;
-        char* start = (char*)it.asStr();
-        BlynkParam param2(start, len - (start - (char*)buff));
+        // The value may be missing in a malformed message
+        const size_t offset = (it < param.end()) ? size_t(it.asStr() - (const char*)buff) : len;
+        BlynkParam param2((const char*)buff + offset, len - offset);
         BlynkReq req = { pin };
         callWriteHandler(req, param2);
     } break;

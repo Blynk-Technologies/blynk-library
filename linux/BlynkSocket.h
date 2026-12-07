@@ -51,21 +51,26 @@ public:
         // get ready to connect
         char port_str[8];
         snprintf(port_str, sizeof(port_str), "%u", port);
-        getaddrinfo(domain, port_str, &hints, &res);
-
-        if (res == NULL) {
+        if (0 != getaddrinfo(domain, port_str, &hints, &res) || res == NULL) {
             BLYNK_LOG1(BLYNK_F("Cannot get addr info"));
             return false;
         }
 
-        if ((sockfd = ::socket(res->ai_family, res->ai_socktype, res->ai_protocol)) < 0)
-        {
-            BLYNK_LOG1(BLYNK_F("Can't create socket"));
-            return false;
+        // Try each address until one connects (i.e. IPv6 may be unreachable)
+        for (struct addrinfo* ai = res; ai != NULL; ai = ai->ai_next) {
+            sockfd = ::socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+            if (sockfd < 0) {
+                sockfd = -1;
+                continue;
+            }
+            if (::connect(sockfd, ai->ai_addr, ai->ai_addrlen) == 0) {
+                break;
+            }
+            disconnect(); // so connected() doesn't report the unconnected socket
         }
+        freeaddrinfo(res);
 
-        if (::connect(sockfd, res->ai_addr, res->ai_addrlen) < 0)
-        {
+        if (sockfd < 0) {
             BLYNK_LOG2(BLYNK_F("Can't connect to "), domain);
             return false;
         }
@@ -78,36 +83,61 @@ public:
         int one = 1;
         setsockopt(sockfd, SOL_TCP, TCP_NODELAY, &one, sizeof(one));
 
-        freeaddrinfo(res); // TODO: Leak here
-
         return true;
     }
 
     void disconnect()
     {
         if (sockfd != -1) {
-            while (::close(sockfd) < 0) {
-                usleep(10000);
-            }
+            ::close(sockfd);
             sockfd = -1;
         }
     }
 
+    // Reads exactly len bytes, waiting up to BLYNK_TIMEOUT_MS for the rest
+    // (TCP may deliver a message in several parts).
+    // Returns fewer bytes on timeout, error or connection close.
     size_t read(void* buf, size_t len) {
-        ssize_t rlen = ::read(sockfd, buf, len);
-        if (rlen == -1) {
-            //BLYNK_LOG4("Read error ", errno, ": ", strerror(errno));
-            if (errno == ETIMEDOUT || errno == EWOULDBLOCK || errno == EAGAIN) {
-                return 0;
+        size_t rlen = 0;
+        const millis_time_t started = BlynkMillis();
+        while (rlen < len && connected()) {
+            const ssize_t r = ::recv(sockfd, (char*)buf + rlen, len - rlen, 0);
+            if (r > 0) {
+                rlen += r;
+            } else if (r == 0) {
+                disconnect(); // Closed by peer
+            } else if (errno == EINTR) {
+                continue;
+            } else if (errno == ETIMEDOUT || errno == EWOULDBLOCK || errno == EAGAIN) {
+                if (BlynkMillis() - started >= BLYNK_TIMEOUT_MS) {
+                    break;
+                }
+            } else {
+                //BLYNK_LOG4("Read error ", errno, ": ", strerror(errno));
+                disconnect();
             }
-            disconnect();
-            return -1;
         }
         return rlen;
     }
 
     size_t write(const void* buf, size_t len) {
-        return ::write(sockfd, buf, len);
+        size_t wlen = 0;
+        while (wlen < len && connected()) {
+#ifdef MSG_NOSIGNAL
+            // Don't let a closed peer kill the process with SIGPIPE
+            const ssize_t w = ::send(sockfd, (const char*)buf + wlen, len - wlen, MSG_NOSIGNAL);
+#else
+            const ssize_t w = ::write(sockfd, (const char*)buf + wlen, len - wlen);
+#endif
+            if (w > 0) {
+                wlen += w;
+            } else if (w < 0 && errno == EINTR) {
+                continue;
+            } else {
+                break;
+            }
+        }
+        return wlen;
     }
 
     bool connected() {
@@ -120,12 +150,25 @@ public:
         }
 
         int count = 0;
-        if (0 == ioctl(sockfd, FIONREAD, &count)) {
-            if (!count) {
-                usleep(10000); // not to stall CPU with 100% load
-            }
+        if (0 != ioctl(sockfd, FIONREAD, &count)) {
+            disconnect();
+            return 0;
+        }
+        if (count > 0) {
             return count;
         }
+
+        // Nothing to read: check if the peer has closed the connection
+        char c;
+        const ssize_t r = ::recv(sockfd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
+        if (r > 0) {
+            return 1; // Data has just arrived
+        } else if (r == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+            disconnect();
+            return 0;
+        }
+
+        usleep(10000); // not to stall CPU with 100% load
         return 0;
     }
 

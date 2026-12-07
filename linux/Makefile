@@ -5,6 +5,9 @@
 #    make target=raspberry
 #    sudo blynk --token=YourAuthToken
 #
+# TLS is on by default and needs OpenSSL (apt install libssl-dev).
+# To connect over plain TCP instead, build with: make ssl=0
+#
 
 CC ?= gcc
 CXX ?= g++
@@ -45,6 +48,12 @@ else
 	LDFLAGS += -s
 endif
 
+ssl ?= 1
+ifeq ($(ssl),1)
+	CXXFLAGS += -DBLYNK_USE_SSL
+	LDFLAGS += -lssl -lcrypto
+endif
+
 ifeq ($(target),raspberry)
 	CXXFLAGS += -DRASPBERRY
 	LDFLAGS += -lwiringPi
@@ -53,7 +62,9 @@ endif
 SOURCES=main.cpp \
 	../src/utility/BlynkDebug.cpp \
 	../src/utility/BlynkHandlers.cpp \
-	../src/utility/BlynkTimer.cpp
+	../src/utility/BlynkHelpers.cpp \
+	../src/utility/BlynkTimer.cpp \
+	../src/utility/BlynkTimeUtils.cpp
 
 OBJECTS=$(SOURCES:.cpp=.o)
 EXECUTABLE=blynk

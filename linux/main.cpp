@@ -20,13 +20,19 @@
 #else
   #include <BlynkApiLinux.h>
 #endif
-#include <BlynkSocket.h>
 #include <BlynkOptionsParser.h>
 
-static BlynkTransportSocket _blynkTransport;
-BlynkSocket Blynk(_blynkTransport);
+#ifdef BLYNK_USE_SSL
+  #include <BlynkSocketSSL.h>
+  static BlynkTransportSocketSSL _blynkTransport;
+  BlynkSocketSSL Blynk(_blynkTransport);
+#else
+  #include <BlynkSocket.h>
+  static BlynkTransportSocket _blynkTransport;
+  BlynkSocket Blynk(_blynkTransport);
+#endif
 
-static const char *auth, *serv;
+static const char *auth, *serv, *cafile;
 static uint16_t port;
 
 #include <BlynkWidgets.h>
@@ -40,6 +46,11 @@ BLYNK_WRITE(V1)
 
 void setup()
 {
+#ifdef BLYNK_USE_SSL
+    if (cafile) {
+        _blynkTransport.setRootCAFile(cafile);
+    }
+#endif
     Blynk.begin(auth, serv, port);
     tmr.setInterval(10000, [](){
       Blynk.virtualWrite(V0, BlynkMillis()/1000);
@@ -55,7 +66,7 @@ void loop()
 
 int main(int argc, char* argv[])
 {
-    parse_options(argc, argv, auth, serv, port);
+    parse_options(argc, argv, auth, serv, port, cafile);
 
     setup();
     while(true) {

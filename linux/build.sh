@@ -3,9 +3,10 @@
 case "$1" in
 raspberry)
     sudo apt-get update
-    sudo apt-get upgrade
-    sudo apt-get install build-essential git-core
-    git clone git://git.drogon.net/wiringPi
+    sudo apt-get install build-essential git libssl-dev
+    if [ ! -d wiringPi ]; then
+        git clone https://github.com/WiringPi/WiringPi.git wiringPi
+    fi
     cd wiringPi
     git pull origin
     ./build
