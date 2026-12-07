@@ -46,6 +46,12 @@ static const char BLYNK_DEFAULT_ROOT_CA[] PROGMEM =
 #define BLYNK_SSL_TX_BUF_SIZE 512
 #endif
 
+// How long the first connection attempt waits for the clock to be set by SNTP.
+// Later attempts never wait (0 = don't wait at all)
+#ifndef BLYNK_SNTP_WAIT_MS
+#define BLYNK_SNTP_WAIT_MS 2000
+#endif
+
 
 static X509List BlynkCert(BLYNK_DEFAULT_ROOT_CA);
 
@@ -56,6 +62,7 @@ class BlynkArduinoClientSecure
 public:
     BlynkArduinoClientSecure(Client& client)
         : BlynkArduinoClientGen<Client>(client)
+        , sntpStarted(false)
     {
         this->client->setBufferSizes(BLYNK_SSL_RX_BUF_SIZE, BLYNK_SSL_TX_BUF_SIZE);
     }
@@ -72,13 +79,24 @@ public:
 
         time_t now = time(nullptr);
         if (now < 100000) {
-            // Synchronize time useing SNTP. This is necessary to verify that
+            // Synchronize time using SNTP. This is necessary to verify that
             // the TLS certificates offered by the server are currently valid.
-            configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+            if (!sntpStarted) {
+                configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+                sntpStarted = true;
+                BLYNK_LOG1(BLYNK_F("Waiting for NTP time sync..."));
 
-            while (now < 100000) {
-                delay(100);
-                now = time(nullptr);
+                // The time usually arrives quickly: wait for it a little,
+                // so the first connection is not put off until the next retry
+                const unsigned long started = BlynkMillis();
+                while (now < 100000 && BlynkMillis() - started < BLYNK_SNTP_WAIT_MS) {
+                    BlynkDelay(10);
+                    now = time(nullptr);
+                }
+            }
+            if (now < 100000) {
+                // Let the application run while synchronization is pending.
+                return false;
             }
         }
         struct tm timeinfo;
@@ -98,6 +116,9 @@ public:
         }
         return true;
     }
+
+private:
+    bool sntpStarted;
 
 };
 
@@ -193,7 +214,7 @@ public:
   static BlynkArduinoClientSecure<WiFiClientSecure> _blynkTransport(_blynkWifiClient);
   BlynkWifi<BlynkArduinoClientSecure<WiFiClientSecure> > Blynk(_blynkTransport);
 #else
-  extern BlynkWifi<BlynkArduinoClientSecure<WiFiClientSecure> > Blynk
+  extern BlynkWifi<BlynkArduinoClientSecure<WiFiClientSecure> > Blynk;
 #endif
 
 #include <BlynkWidgets.h>
